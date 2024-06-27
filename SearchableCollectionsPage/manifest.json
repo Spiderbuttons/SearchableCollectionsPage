@@ -1,0 +1,9 @@
+{
+    "Name": "SearchableCollectionsPage",
+    "Author": "Spiderbuttons",
+    "Version": "1.0.0",
+    "Description": "Search for specific items, recipes, etc. in the Collections page of your pause menu.",
+    "UniqueID": "Spiderbuttons.SearchableCollectionsPage",
+    "EntryDll": "SearchableCollectionsPage.dll",
+    "UpdateKeys": []
+}
