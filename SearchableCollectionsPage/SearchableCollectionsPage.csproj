@@ -21,6 +21,10 @@
 	<PropertyGroup>
 		<TranslationClassBuilder_ClassName>i18n</TranslationClassBuilder_ClassName>
 	</PropertyGroup>
+	
+	<ItemGroup>
+		<Reference Include="Newtonsoft.Json" HintPath="$(GamePath)\smapi-internal\Newtonsoft.Json.dll" />
+	</ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.1.1"/>

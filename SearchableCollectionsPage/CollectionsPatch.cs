@@ -1,13 +1,15 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
 using System.Text;
-using Force.DeepCloner;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Newtonsoft.Json.Linq;
+using SearchableCollectionsPage.Config;
 using SearchableCollectionsPage.Helpers;
 using StardewModdingAPI.Framework.ModLoading.Rewriters.StardewValley_1_6;
 using StardewValley;
@@ -21,7 +23,8 @@ public static class CollectionsPatch
 {
     public static Dictionary<int, List<List<ClickableTextureComponent>>> originalCollections;
     public static Dictionary<int, List<List<ClickableTextureComponent>>> filteredCollections;
-
+    
+    private static Dictionary<string, string> snf_Notes;
     private static Dictionary<int, string> secretNotesData;
 
     private static TextBox filterBox;
@@ -30,7 +33,7 @@ public static class CollectionsPatch
     private static int baseY = 0;
     private static int height = 0;
     private static int width = 0;
-    
+
     public static string filter = "";
 
     public static void GrabCollections(Dictionary<int, List<List<ClickableTextureComponent>>> colls, int x, int y,
@@ -41,15 +44,27 @@ public static class CollectionsPatch
         height = h;
         width = w;
         originalCollections = colls;
-        filteredCollections = colls.ShallowClone();
+        filteredCollections = colls;
 
         filter = "";
-        filterBox = new TextBox(Game1.content.Load<Texture2D>("LooseSprites\\textBox"), null, Game1.smallFont, Game1.textColor)
+        filterBox = new TextBox(Game1.content.Load<Texture2D>("LooseSprites\\textBox"), null, Game1.smallFont,
+            Game1.textColor)
         {
+            X = x + w / 4,
+            Y = y + h - 80,
+            Width = w / 2,
             Text = filter
         };
 
         secretNotesData = DataLoader.SecretNotes(Game1.content);
+        if (!Game1.content.DoesAssetExist<object>("Mods\\ichortower.SecretNoteFramework\\Notes")) return;
+        var snf_Data = Game1.content.Load<object>("Mods\\ichortower.SecretNoteFramework\\Notes");
+        JObject o = JObject.FromObject(snf_Data);
+        snf_Notes = new Dictionary<string, string>();
+        foreach (var note in o)
+        {
+            snf_Notes[note.Key] = note.Key + Environment.NewLine + note.Value?["Contents"] + Environment.NewLine + note.Value?["Title"];
+        }
     }
 
     public static void RefreshFilter()
@@ -97,7 +112,8 @@ public static class CollectionsPatch
                     list.Last().myID = list.Count;
                     list.Last().rightNeighborID = ((list.Count + 1) % categoryWidth == 0) ? -1 : list.Count + 1;
                     list.Last().leftNeighborID = (list.Count % categoryWidth == 0) ? -1 : list.Count - 1;
-                    list.Last().downNeighborID = (yPos + 68 > baseY + height - 128) ? -7777 : list.Count + categoryWidth;
+                    list.Last().downNeighborID =
+                        (yPos + 68 > baseY + height - 128) ? -7777 : list.Count + categoryWidth;
                     list.Last().upNeighborID = (list.Count < categoryWidth) ? 12346 : list.Count - categoryWidth;
                     list.Last().fullyImmutable = true;
                     widthUsed[collection.Key]++;
@@ -110,8 +126,7 @@ public static class CollectionsPatch
 
     public static bool FilteredOut(string cName, int currentTab, string filterTerm)
     {
-        if (string.IsNullOrWhiteSpace(filterTerm)) return false;
-        // return !cName.ToLower().Contains(filterTerm.ToLower());
+        if (string.IsNullOrWhiteSpace(filter)) return false;
         if (currentTab == 7)
         {
             return !cName.Substring(cName.IndexOf(' ', cName.IndexOf(' ') + 1) + 1).ToLower()
@@ -121,8 +136,12 @@ public static class CollectionsPatch
         string[] nameSplit = ArgUtility.SplitBySpace(cName);
         bool shouldShow = (nameSplit.Length > 1 && Convert.ToBoolean(nameSplit[1])) ||
                           (nameSplit.Length > 2 && Convert.ToBoolean(nameSplit[2]));
-        return !shouldShow;
-        return !ParseItem(nameSplit[0], currentTab).ToLower().Contains(filterTerm.ToLower()) && !shouldShow;
+        if (!ModEntry.Config.SearchUndiscoveredItems && !shouldShow)
+        {
+            return true;
+        }
+
+        return !ParseItem(nameSplit[0], currentTab).ToLower().Contains(filterTerm.ToLower());
     }
 
     private static string ParseItem(string id, int currentTab)
@@ -137,9 +156,19 @@ public static class CollectionsPatch
         }
         else if (currentTab == 6)
         {
-            int index = int.Parse(id);
-            result = ((index >= GameLocation.JOURNAL_INDEX) ? (result + Game1.content.LoadString("Strings\\Locations:Journal_Name") + " #" + (index - GameLocation.JOURNAL_INDEX)) : (result + Game1.content.LoadString("Strings\\Locations:Secret_Note_Name") + " #" + index));
-            string letter_text = Game1.parseText(Utility.ParseGiftReveals(secretNotesData[index]).TrimStart(' ', '^').Replace("^", Environment.NewLine)
+            if (!int.TryParse(id, out var index))
+            {
+                if (id != null && snf_Notes.TryGetValue(id, out var note))
+                {
+                    return note;
+                }
+            }
+            result = ((index >= GameLocation.JOURNAL_INDEX)
+                ? (result + Game1.content.LoadString("Strings\\Locations:Journal_Name") + " #" +
+                   (index - GameLocation.JOURNAL_INDEX))
+                : (result + Game1.content.LoadString("Strings\\Locations:Secret_Note_Name") + " #" + index));
+            string letter_text = Game1.parseText(Utility.ParseGiftReveals(secretNotesData[index]).TrimStart(' ', '^')
+                .Replace("^", Environment.NewLine)
                 .Replace("@", Game1.player.name), Game1.smallFont, 512);
             string[] split2 = letter_text.Split(Environment.NewLine);
             int max_lines = 15;
@@ -150,8 +179,10 @@ public static class CollectionsPatch
                 {
                     new_split[i] = split2[i];
                 }
+
                 letter_text = string.Join(Environment.NewLine, new_split).Trim();
             }
+
             result = result + Environment.NewLine + letter_text;
         }
         else
@@ -165,9 +196,18 @@ public static class CollectionsPatch
         {
             result += Environment.NewLine + modID.Manifest.UniqueID;
         }
+
         return result;
     }
-    
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(CollectionsPage), MethodType.Constructor, typeof(int), typeof(int), typeof(int), typeof(int))]
+    [HarmonyPriority(Priority.Last)]
+    static void ctor_Postfix(CollectionsPage __instance)
+    {
+        GrabCollections(__instance.collections, __instance.xPositionOnScreen, __instance.yPositionOnScreen, __instance.height, __instance.width);
+    }
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.update))]
     static void update_Postfix(CollectionsPage __instance)
@@ -181,14 +221,14 @@ public static class CollectionsPatch
             RefreshFilter();
         }
     }
-    
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.receiveLeftClick))]
-    static void receiveLeftClick_Postfix()
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(GameMenu), nameof(GameMenu.receiveLeftClick))]
+    static void receiveLeftClick_Prefix(GameMenu __instance)
     {
         filterBox.Update();
     }
-    
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.receiveRightClick))]
     static void receiveRightClick_Postfix()
@@ -201,10 +241,10 @@ public static class CollectionsPatch
             Game1.playSound("shwip");
         }
     }
-    
+
     [HarmonyPrefix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.receiveKeyPress))]
-    static bool receiveKeyPress_Postfix(CollectionsPage __instance, Keys key)
+    static bool receiveKeyPress_Prefix(CollectionsPage __instance, ref Keys key)
     {
         if (key == Keys.Escape)
         {
@@ -220,14 +260,14 @@ public static class CollectionsPatch
 
         return true;
     }
-    
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.readyToClose))]
     static void readyToClose_Postfix(ref bool __result)
     {
         __result = !filterBox.Selected;
     }
-    
+
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.performHoverAction))]
     static void performHoverAction_Postfix(int x, int y)
@@ -254,22 +294,6 @@ public static class CollectionsPatch
         try
         {
             var matcher = new CodeMatcher(code, il);
-            // matcher.MatchEndForward(
-            //     new CodeMatch(OpCodes.Ldc_R4, 0.88f),
-            //     new CodeMatch(OpCodes.Callvirt),
-            //     new CodeMatch(OpCodes.Ldloca_S)
-            // ).ThrowIfNotMatch("Could not find proper entry point for label patch.");
-            //
-            // var continueLoop = il.DefineLabel();
-            // matcher.AddLabels(new[] { continueLoop });
-            //
-            // matcher.Start();
-            //
-            // matcher.MatchEndForward(
-            //     new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(ClickableComponent), nameof(ClickableComponent.name))),
-            //     new CodeMatch(OpCodes.Call, AccessTools.Method(typeof(ArgUtility), nameof(ArgUtility.SplitBySpace), new Type[]{typeof(string)})),
-            //     new CodeMatch(OpCodes.Stloc_S)
-            // ).ThrowIfNotMatch("Could not find first entry point.");
 
             matcher.MatchStartForward(
                 new CodeMatch(OpCodes.Ldfld,
@@ -290,17 +314,6 @@ public static class CollectionsPatch
                 AccessTools.Field(typeof(CollectionsPatch), nameof(filteredCollections))));
             matcher.Advance(-1);
             matcher.RemoveInstruction();
-
-            // Log.ILCode(matcher.InstructionEnumeration());
-
-            //
-            // matcher.Insert(
-            //     new CodeInstruction(componentLoc),
-            //     new CodeInstruction(OpCodes.Ldarg_0),
-            //     new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(typeof(CollectionsPage), nameof(CollectionsPage.currentTab))),
-            //     new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(CollectionsPatch), nameof(CheckName))),
-            //     new CodeInstruction(OpCodes.Brfalse, continueLoop)
-            // );
 
             return matcher.InstructionEnumeration();
         }

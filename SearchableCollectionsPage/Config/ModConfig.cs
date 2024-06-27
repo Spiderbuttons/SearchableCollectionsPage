@@ -1,7 +1,7 @@
 ﻿using GenericModConfigMenu;
 using StardewModdingAPI;
 
-namespace StardewModTemplate.Config;
+namespace SearchableCollectionsPage.Config;
 
 public sealed class ModConfig
 {
@@ -27,8 +27,8 @@ public sealed class ModConfig
         
         configMenu.AddBoolOption(
             mod: ModManifest,
-            name: () => "Search Undiscovered Items",
-            tooltip: () => "If enabled, items that have not been discovered will be included in the search results, but they will still remain grayed out. If disabled, searching will only show items you have already discovered.",
+            name: i18n.Config_SearchUndiscovered_Name,
+            tooltip: i18n.Config_SearchUndiscovered_Description,
             getValue: () => this.SearchUndiscoveredItems,
             setValue: value => this.SearchUndiscoveredItems = value
         );
