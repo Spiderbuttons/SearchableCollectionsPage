@@ -220,6 +220,7 @@ public static class CollectionsPatch
             filter = filterBox.Text;
             RefreshFilter();
         }
+        __instance.collections = filteredCollections;
     }
 
     [HarmonyPrefix]
@@ -283,73 +284,6 @@ public static class CollectionsPatch
         while (filteredCollections[__instance.currentTab].Count <= __instance.currentPage)
         {
             __instance.currentPage--;
-        }
-    }
-
-    [HarmonyTranspiler]
-    [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.draw))]
-    static IEnumerable<CodeInstruction> draw_Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
-    {
-        var code = instructions.ToList();
-        try
-        {
-            var matcher = new CodeMatcher(code, il);
-
-            matcher.MatchStartForward(
-                new CodeMatch(OpCodes.Ldfld,
-                    AccessTools.Field(typeof(CollectionsPage), nameof(CollectionsPage.collections)))
-            ).ThrowIfNotMatch("Could not find an entry point in draw transpiler.");
-
-            matcher.SetInstruction(new CodeInstruction(OpCodes.Ldsfld,
-                AccessTools.Field(typeof(CollectionsPatch), nameof(filteredCollections))));
-            matcher.Advance(-1);
-            matcher.RemoveInstruction();
-
-            matcher.MatchStartForward(
-                new CodeMatch(OpCodes.Ldfld,
-                    AccessTools.Field(typeof(CollectionsPage), nameof(CollectionsPage.collections)))
-            );
-
-            matcher.SetInstruction(new CodeInstruction(OpCodes.Ldsfld,
-                AccessTools.Field(typeof(CollectionsPatch), nameof(filteredCollections))));
-            matcher.Advance(-1);
-            matcher.RemoveInstruction();
-
-            return matcher.InstructionEnumeration();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Error in SearchableCollectionsPage.CollectionsPatch.draw_Transpiler: \n" + ex);
-            return code;
-        }
-    }
-
-    [HarmonyTranspiler]
-    [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.performHoverAction))]
-    static IEnumerable<CodeInstruction> performHoverAction_Transpiler(IEnumerable<CodeInstruction> instructions,
-        ILGenerator il)
-    {
-        var code = instructions.ToList();
-        try
-        {
-            var matcher = new CodeMatcher(code, il);
-
-            matcher.MatchEndForward(
-                new CodeMatch(OpCodes.Ldfld,
-                    AccessTools.Field(typeof(CollectionsPage), nameof(CollectionsPage.collections)))
-            ).ThrowIfNotMatch("Could not find an entry point in performHoverAction.");
-
-            matcher.SetInstruction(new CodeInstruction(OpCodes.Ldsfld,
-                AccessTools.Field(typeof(CollectionsPatch), nameof(filteredCollections))));
-            matcher.Advance(-1);
-            matcher.RemoveInstruction();
-
-            return matcher.InstructionEnumeration();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Error in SearchableCollectionsPage.CollectionsPatch.performHoverAction_Transpiler: \n" + ex);
-            return code;
         }
     }
 }
