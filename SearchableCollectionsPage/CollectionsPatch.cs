@@ -77,7 +77,7 @@ public static class CollectionsPatch
         Dictionary<int, List<List<ClickableTextureComponent>>> filtered =
             new Dictionary<int, List<List<ClickableTextureComponent>>>();
         int categoryWidth = 10;
-        int[] widthUsed = new int[8];
+        Dictionary<int, int> widthUsed = new Dictionary<int, int>();
         int bX = baseX + IClickableMenu.borderWidth + IClickableMenu.spaceToClearSideBorder;
         int bY = baseY + IClickableMenu.borderWidth + IClickableMenu.spaceToClearTopBorder - 16;
 
@@ -169,7 +169,7 @@ public static class CollectionsPatch
                 : (result + Game1.content.LoadString("Strings\\Locations:Secret_Note_Name") + " #" + index));
             string letter_text = Game1.parseText(Utility.ParseGiftReveals(secretNotesData[index]).TrimStart(' ', '^')
                 .Replace("^", Environment.NewLine)
-                .Replace("@", Game1.player.name), Game1.smallFont, 512);
+                .Replace("@", Game1.player.Name), Game1.smallFont, 512);
             string[] split2 = letter_text.Split(Environment.NewLine);
             int max_lines = 15;
             if (split2.Length > max_lines)
@@ -224,7 +224,7 @@ public static class CollectionsPatch
     }
 
     [HarmonyPrefix]
-    [HarmonyPatch(typeof(GameMenu), nameof(GameMenu.receiveLeftClick))]
+    [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.receiveLeftClick))]
     static void receiveLeftClick_Prefix(GameMenu __instance)
     {
         filterBox.Update();
@@ -245,15 +245,15 @@ public static class CollectionsPatch
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.receiveKeyPress))]
-    static bool receiveKeyPress_Prefix(CollectionsPage __instance, ref Keys key)
+    static bool receiveKeyPress_Prefix(CollectionsPage __instance, Keys key)
     {
         if (key == Keys.Escape)
         {
             filterBox.Selected = false;
             return true;
         }
-
-        if (filterBox.Selected)
+        
+        if (Game1.options.menuButton.Any(k => key == k.key) || filterBox.Selected)
         {
             Game1.playSound("cowboy_monsterhit");
             return false;
@@ -266,7 +266,15 @@ public static class CollectionsPatch
     [HarmonyPatch(typeof(CollectionsPage), nameof(CollectionsPage.readyToClose))]
     static void readyToClose_Postfix(ref bool __result)
     {
-        __result = !filterBox.Selected;
+        if (filterBox.Selected)
+        {
+            if (Game1.isOneOfTheseKeysDown(Game1.GetKeyboardState(),
+                    Game1.options.menuButton.Where(k => k.key != Keys.Escape).ToArray()))
+            {
+                __result = false;
+                return;
+            }
+        }
     }
 
     [HarmonyPostfix]
